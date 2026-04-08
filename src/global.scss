@@ -1,0 +1,175 @@
+/*
+ * App Global CSS
+ * ----------------------------------------------------------------------------
+ * Put style rules here that you want to apply globally. These styles are for
+ * the entire app and not just one component. Additionally, this file can be
+ * used as an entry point to import other CSS/Sass files to be included in the
+ * output CSS.
+ * For more information on global stylesheets, visit the documentation:
+ * https://ionicframework.com/docs/layout/global-stylesheets
+ */
+
+/* Core CSS required for Ionic components to work properly */
+@import "@ionic/angular/css/core.css";
+
+/* Basic CSS for apps built with Ionic */
+@import "@ionic/angular/css/normalize.css";
+@import "@ionic/angular/css/structure.css";
+@import "@ionic/angular/css/typography.css";
+@import "@ionic/angular/css/display.css";
+
+/* Optional CSS utils that can be commented out */
+@import "@ionic/angular/css/padding.css";
+@import "@ionic/angular/css/float-elements.css";
+@import "@ionic/angular/css/text-alignment.css";
+@import "@ionic/angular/css/text-transformation.css";
+@import "@ionic/angular/css/flex-utils.css";
+
+/**
+ * Ionic Dark Mode
+ * -----------------------------------------------------
+ * For more info, please see:
+ * https://ionicframework.com/docs/theming/dark-mode
+ */
+
+/* @import "@ionic/angular/css/palettes/dark.always.css"; */
+/* @import "@ionic/angular/css/palettes/dark.class.css"; */
+@import '@ionic/angular/css/palettes/dark.system.css';
+
+
+ion-tab-bar {
+  /* Color por defecto de los iconos y texto */
+  --color: var(--ion-color-medium);
+
+  /* Color cuando el tab está seleccionado */
+  --color-selected: var(--ion-color-danger);
+}
+
+/* Hover (web y desktop) */
+ion-tab-button:hover {
+  color: var(--ion-color-danger);
+}
+
+/* Si quieres asegurar que el icono también cambie en hover */
+ion-tab-button:hover ion-icon {
+  color: var(--ion-color-danger);
+}
+
+:root {
+  --ion-color-danger: #8b0808;
+  --ion-color-danger-rgb: 139,8,8;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255,255,255;
+  --ion-color-danger-shade: #740707;
+  --ion-color-danger-tint: #9a1b1b;
+}
+/* Forzar modo oscuro global */
+:root {
+  color-scheme: dark !important;
+}
+
+html, body {
+  --ion-background-color: #000 !important;
+  --ion-text-color: #fff !important;
+  background: #000 !important;
+  color: #fff !important;
+}
+
+/* Anular modo claro del sistema */
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: dark !important;
+  }
+}
+
+/* Activar el modo dark de Ionic */
+body {
+  --ion-color-light: #000 !important;
+}
+
+
+@import 'swiper/swiper-bundle.css';
+
+/* ============================
+   ESTILO BOTONES "QR" y "VER PERFIL"
+   ============================ */
+
+/* Selector general: ion-button con clase .btn-ver */
+ion-button.btn-ver,
+ion-button.btn-ver.button {
+  --background: transparent !important; /* fondo transparente */
+  --color: #ffffff !important;          /* texto blanco */
+  --ripple-color: #8b0808 !important;   /* ripple en toque */
+  /* fallback visual para navegadores que no respeten variables */
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+/* Forzar borde sobre el part nativo (shadow DOM) */
+ion-button.btn-ver::part(native),
+ion-button.btn-ver::part(button) {
+  border: 2px solid #8b0808 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+/* Algunas versiones de Ionic usan .button-native / .button-inner dentro del shadow DOM */
+ion-button.btn-ver .button-native,
+ion-button.btn-ver .button-inner,
+ion-button.btn-ver .button-content {
+  border: 2px solid #8b0808 !important;
+  background: transparent !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+/* Hover (solo web) */
+ion-button.btn-ver:hover,
+ion-button.btn-ver:active {
+  background: rgba(139,8,8,0.12) !important;
+}
+
+/* Disabled: mantener legible */
+ion-button.btn-ver[disabled] {
+  --color: #ffffff90 !important;
+  opacity: 0.7;
+}
+
+/* FORZAR cuando se use fill="outline" (algunas versiones aplican estilos extra) */
+ion-button.btn-ver[fill="outline"]::part(native),
+ion-button.btn-ver[fill="outline"]::part(button) {
+  border-color: #8b0808 !important;
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+
+
+/* ============================
+AVATAR MASCOTAS – BORDE ROJO
+============================ */
+
+.avatar-mascota {
+width: 48px !important;
+height: 48px !important;
+}
+
+.avatar-mascota img {
+width: 100% !important;
+height: 100% !important;
+object-fit: cover !important;
+border-radius: 50% !important;
+border: 3px solid #b30000 !important; /* Rojo intenso */
+display: block !important;
+}
+
+/* Skeleton dentro del avatar */
+.avatar-mascota ion-skeleton-text {
+width: 100% !important;
+height: 100% !important;
+border-radius: 50% !important;
+border: 3px solid #b30000 !important;
+}
+
