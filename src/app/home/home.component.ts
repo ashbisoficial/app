@@ -1,29 +1,29 @@
-import { Component, inject, OnInit, ViewChild, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
-  IonCard, IonCardHeader, IonCardTitle, IonButton, IonIcon, IonCardContent, IonContent
+  IonCard, IonButton, IonIcon, IonCardContent, IonContent, IonSpinner
 } from '@ionic/angular/standalone';
-// 👇 1. IMPORTADO de '@ionic/angular' (no standalone)
 import { ToastController } from '@ionic/angular';
 import { Router } from '@angular/router';
 import { map } from 'rxjs/operators';
 import { AuthenticationService } from 'src/app/firebase/authentication';
-import { GoogleMapsModule, MapInfoWindow, MapMarker } from '@angular/google-maps';
 import { addIcons } from 'ionicons';
-import { hourglassOutline, locateOutline, star, bagOutline, pawOutline, chatbubblesOutline } from 'ionicons/icons';
+import { hourglassOutline, locateOutline, star, bagOutline, pawOutline, chatbubblesOutline, heartOutline } from 'ionicons/icons';
 import { register } from 'swiper/element/bundle';
 import { FirestoreService } from '../firebase/firestore';
 import { firstValueFrom } from 'rxjs';
 register();
 
-// Definición de la interfaz (ahora genérica para Marcador)
+declare const L: any;
+
 interface Marcador {
-  position: google.maps.LatLngLiteral;
+  lat: number;
+  lng: number;
   title: string;
-  options: google.maps.MarkerOptions;
   address: string;
   rating?: number;
   placeId?: string;
+  tipo: 'veterinary_care' | 'pet_store';
 }
 
 type VeterinariaFavoritaInput = {
@@ -36,254 +36,275 @@ type VeterinariaFavoritaInput = {
   tipos?: string[];
 };
 
-// Se agregan todos los iconos necesarios
-addIcons({ hourglassOutline, locateOutline, bagOutline, pawOutline, star });
+addIcons({ hourglassOutline, locateOutline, bagOutline, pawOutline, star, chatbubblesOutline, heartOutline });
 
 @Component({
   selector: 'app-home',
   templateUrl: 'home.component.html',
   styleUrls: ['home.component.scss'],
   standalone: true,
-  imports: [CommonModule, IonCard, IonButton, IonIcon, IonCardContent, GoogleMapsModule, IonContent],
+  imports: [CommonModule, IonCard, IonButton, IonIcon, IonCardContent, IonContent, IonSpinner],
   schemas: [CUSTOM_ELEMENTS_SCHEMA]
 })
-export class HomePage implements OnInit {
+export class HomePage implements OnInit, OnDestroy {
   private auth = inject(AuthenticationService);
   private router = inject(Router);
-  // 👇 2. INYECTADO aquí con inject()
   private toastController = inject(ToastController);
   private firestoreService = inject(FirestoreService);
 
-  @ViewChild(MapInfoWindow, { static: false }) infoWindow!: MapInfoWindow;
-
   userEmail$ = this.auth.authState.pipe(map(u => u?.email ?? ''));
 
-  // --- Variables Renombradas ---
-  estaCargando: boolean = false;
+  estaCargando = false;
   marcadoresEnMapa: Marcador[] = [];
   marcadorSeleccionado: Marcador | undefined;
-  // --- Fin de Variables Renombradas ---
-
   currentSearchType: 'veterinary_care' | 'pet_store' | null = null;
 
-  center: google.maps.LatLngLiteral = { lat: -33.4378, lng: -70.6504 };
-  userPositionMarker: google.maps.LatLngLiteral | undefined;
-  userMarkerOptions: google.maps.MarkerOptions = {
-    draggable: false,
-    icon: 'http://maps.google.com/mapfiles/ms/icons/blue-dot.png',
-    title: 'Mi Ubicación Actual'
-  };
-
-  mapOptions: google.maps.MapOptions = {
-    zoomControl: true,
-    scrollwheel: true,
-    disableDoubleClickZoom: false,
-    maxZoom: 18,
-    minZoom: 10,
-    zoom: 15,
-  };
+  private map: any;
+  private markersLayer: any;
+  private userMarker: any;
+  userPositionMarker: { lat: number; lng: number } | undefined;
 
   imagenesCarrusel = [
-    {
-      src: 'assets/img/carrusel1.jpg',
-      titulo: 'Cuidado y amor para tus mascotas',
-      descripcion: 'Encuentra veterinarias cercanas y servicios confiables 🏥🐶',
-    },
-    {
-      src: 'assets/img/carrusel2.jpg',
-      titulo: 'Productos y accesorios',
-      descripcion: 'Descubre tiendas con lo mejor para tus compañeros peludos 🛍️',
-    },
-    {
-      src: 'assets/img/carrusel3.jpg',
-      titulo: 'Adopta y cambia una vida',
-      descripcion: 'Conecta con refugios y dale un hogar a quien más lo necesita 🐕❤️',
-    }
+    { src: 'assets/img/carrusel1.jpg', titulo: 'Cuidado y amor para tus mascotas' },
+    { src: 'assets/img/carrusel2.jpg', titulo: 'Productos y accesorios' },
+    { src: 'assets/img/carrusel3.jpg', titulo: 'Adopta y cambia una vida' },
   ];
 
-  // 👇 3. CONSTRUCTOR limpio (ya no inyecta ToastController aquí)
-  constructor() {
-    // No es necesario llamar a addIcons aquí si ya se hizo arriba
-      addIcons({star,chatbubblesOutline});
-  }
+  imagenesCarruselInferior = [
+    { src: 'assets/img/9.jpg', titulo: 'Evento 1' },
+    { src: 'assets/img/12.jpg', titulo: 'Evento 2' },
+    { src: 'assets/img/11.jpg', titulo: 'Evento 3' },
+    { src: 'assets/img/10.jpg', titulo: 'Evento 4' },
+  ];
+
+  constructor() {}
 
   ngOnInit() {
-    // Ya no buscamos al iniciar, esperamos al usuario
+    this.cargarLeaflet().then(() => this.initMap());
+  }
+
+  ngOnDestroy() {
+    if (this.map) {
+      this.map.remove();
+      this.map = null;
+    }
+  }
+
+  // Carga Leaflet dinámicamente desde CDN
+  private cargarLeaflet(): Promise<void> {
+    return new Promise((resolve) => {
+      if ((window as any).L) { resolve(); return; }
+
+      // CSS de Leaflet
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+
+      // JS de Leaflet
+      const script = document.createElement('script');
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.onload = () => resolve();
+      document.head.appendChild(script);
+    });
+  }
+
+  private initMap() {
+    setTimeout(() => {
+      if (this.map) return;
+      this.map = L.map('leaflet-map', {
+        center: [-33.4378, -70.6504],
+        zoom: 13,
+        zoomControl: true,
+      });
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors',
+        maxZoom: 19,
+      }).addTo(this.map);
+
+      this.markersLayer = L.layerGroup().addTo(this.map);
+    }, 300);
   }
 
   async presentToast(message: string, color: 'success' | 'danger' | 'warning') {
     const toast = await this.toastController.create({
-      message: message,
+      message,
       duration: 3000,
       position: 'bottom',
-      color: color,
+      color,
     });
     await toast.present();
   }
 
-  /**
-   * Muestra la ventana de información al hacer clic en un marcador.
-   */
-  openInfoWindow(marker: MapMarker, marcador: Marcador) {
-    this.marcadorSeleccionado = marcador;
-    this.infoWindow.open(marker);
-  }
-
-  /**
-   * Obtiene la ubicación actual y, si tiene éxito, llama a la búsqueda.
-   */
-  getCurrentLocation(manualAction: boolean = false) {
-    if (navigator.geolocation) {
-      this.estaCargando = true;
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const userCoords: google.maps.LatLngLiteral = {
-            lat: position.coords.latitude,
-            lng: position.coords.longitude
-          };
-
-          this.center = userCoords;
-          this.userPositionMarker = userCoords;
-          console.log("Ubicación actual detectada:", userCoords);
-
-          // Llama a la búsqueda DESPUÉS de obtener la ubicación
-          if (this.currentSearchType) {
-            this.searchNearbyPlaces(userCoords);
-          } else {
-            this.estaCargando = false; // Si no hay tipo de búsqueda, parar carga
-          }
-        },
-        (error) => {
-          this.estaCargando = false;
-          console.error('Error al obtener la ubicación:', error.message);
-          if (manualAction) {
-            console.warn('Permiso de ubicación denegado o no disponible.');
-          }
-        },
-        { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
-      );
-    } else {
-      console.error('La geolocalización no está disponible en este navegador.');
-    }
-  }
-
-  /**
-   * Acción del botón: establece el tipo y busca la ubicación (o los lugares).
-   */
   findPlacesAction(tipo: 'veterinary_care' | 'pet_store') {
-    this.currentSearchType = tipo; // Establece el tipo de búsqueda
-    this.marcadoresEnMapa = []; // Limpia marcadores anteriores
-    this.marcadorSeleccionado = undefined; // Limpia info window
+    this.currentSearchType = tipo;
+    this.marcadoresEnMapa = [];
+    this.marcadorSeleccionado = undefined;
+    this.markersLayer?.clearLayers();
 
     if (this.userPositionMarker) {
-      // Si ya tenemos la ubicación, buscar lugares
       this.searchNearbyPlaces(this.userPositionMarker);
     } else {
-      // Si no, obtener ubicación primero (que luego llamará a searchNearbyPlaces)
-      this.getCurrentLocation(true);
+      this.getCurrentLocation();
     }
   }
 
-  /**
-   * Busca lugares cercanos (tiendas o vets) usando Google Places API.
-   * @param location Coordenadas del usuario.
-   */
-  searchNearbyPlaces(location: google.maps.LatLngLiteral) {
-    if (typeof google === 'undefined' || !google.maps.places) {
-      console.error("Google Maps Places API no está cargada.");
-      this.estaCargando = false;
+  getCurrentLocation() {
+    if (!navigator.geolocation) {
+      this.presentToast('Geolocalización no disponible en este navegador.', 'danger');
       return;
     }
-
-    // Asegurarse de que el tipo de búsqueda no sea nulo
-    if (!this.currentSearchType) {
-      console.warn("Tipo de búsqueda no definido.");
-      this.estaCargando = false;
-      return;
-    }
-
     this.estaCargando = true;
-    this.marcadoresEnMapa = [];
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        this.userPositionMarker = coords;
+        this.map.setView([coords.lat, coords.lng], 14);
 
-    const service = new google.maps.places.PlacesService(document.createElement('div'));
+        // Marcador azul usuario
+        if (this.userMarker) this.userMarker.remove();
+        this.userMarker = L.circleMarker([coords.lat, coords.lng], {
+          radius: 10,
+          fillColor: '#2563eb',
+          color: '#fff',
+          weight: 2,
+          fillOpacity: 0.9,
+        }).addTo(this.map).bindPopup('📍 Tu ubicación').openPopup();
 
-    const request: google.maps.places.PlaceSearchRequest = {
-      location: location,
-      radius: 5000,
-      type: this.currentSearchType // <-- Lógica de búsqueda dinámica ARREGLADA
+        if (this.currentSearchType) {
+          this.searchNearbyPlaces(coords);
+        } else {
+          this.estaCargando = false;
+        }
+      },
+      (err) => {
+        this.estaCargando = false;
+        this.presentToast('No se pudo obtener tu ubicación. Activa el GPS.', 'danger');
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    );
+  }
+
+  // Búsqueda con Overpass API (OpenStreetMap) — 100% gratis
+  searchNearbyPlaces(coords: { lat: number; lng: number }) {
+    this.estaCargando = true;
+    this.markersLayer?.clearLayers();
+
+    // Tag de OSM según tipo
+    const tag = this.currentSearchType === 'veterinary_care'
+      ? 'amenity=veterinary'
+      : 'shop=pet';
+
+    const radio = 5000; // 5 km
+    const query = `
+      [out:json][timeout:25];
+      (
+        node[${tag}](around:${radio},${coords.lat},${coords.lng});
+        way[${tag}](around:${radio},${coords.lat},${coords.lng});
+      );
+      out center;
+    `;
+
+    fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      body: query,
+    })
+      .then(r => r.json())
+      .then(data => {
+        this.estaCargando = false;
+        const elementos = data.elements as any[];
+
+        if (!elementos || elementos.length === 0) {
+          this.presentToast('No se encontraron lugares en 5 km.', 'warning');
+          return;
+        }
+
+        const color = this.currentSearchType === 'veterinary_care' ? '#dc2626' : '#16a34a';
+        const emoji = this.currentSearchType === 'veterinary_care' ? '🏥' : '🐾';
+
+        this.marcadoresEnMapa = elementos.map(el => ({
+          lat: el.lat ?? el.center?.lat,
+          lng: el.lon ?? el.center?.lon,
+          title: el.tags?.name || (this.currentSearchType === 'veterinary_care' ? 'Veterinaria' : 'Tienda de mascotas'),
+          address: el.tags?.['addr:street']
+            ? `${el.tags['addr:street']} ${el.tags['addr:housenumber'] || ''}`.trim()
+            : 'Dirección no disponible',
+          placeId: String(el.id),
+          tipo: this.currentSearchType!,
+        }));
+
+        // Agregar marcadores al mapa
+        this.marcadoresEnMapa.forEach(m => {
+          const marker = L.circleMarker([m.lat, m.lng], {
+            radius: 9,
+            fillColor: color,
+            color: '#fff',
+            weight: 2,
+            fillOpacity: 0.85,
+          }).addTo(this.markersLayer);
+
+          marker.bindPopup(`
+            <div style="min-width:180px">
+              <strong>${emoji} ${m.title}</strong><br/>
+              <span style="font-size:12px;color:#555">${m.address}</span><br/>
+              <button onclick="window.ashbisSeleccionarMarcador('${m.placeId}')"
+                style="margin-top:6px;background:#dc2626;color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;">
+                ❤️ Guardar favorita
+              </button>
+            </div>
+          `);
+
+          marker.on('click', () => {
+            this.marcadorSeleccionado = m;
+          });
+        });
+
+        // Exponer función global para el botón del popup
+        (window as any).ashbisSeleccionarMarcador = (placeId: string) => {
+          this.marcadorSeleccionado = this.marcadoresEnMapa.find(m => m.placeId === placeId);
+          this.guardarVeterinariaFavorita();
+        };
+
+        this.presentToast(`Se encontraron ${elementos.length} lugares cercanos.`, 'success');
+      })
+      .catch(err => {
+        this.estaCargando = false;
+        console.error(err);
+        this.presentToast('Error al buscar lugares. Intenta de nuevo.', 'danger');
+      });
+  }
+
+  async guardarVeterinariaFavorita() {
+    if (!this.marcadorSeleccionado) return;
+
+    if (this.currentSearchType !== 'veterinary_care') {
+      this.presentToast('Solo puedes guardar veterinarias.', 'warning');
+      return;
+    }
+
+    const user = await firstValueFrom(this.auth.authState);
+    if (!user) {
+      this.presentToast('Debes iniciar sesión para guardar favoritos.', 'warning');
+      return;
+    }
+
+    const m = this.marcadorSeleccionado;
+    const vet: VeterinariaFavoritaInput = {
+      placeId: m.placeId || '',
+      nombre: m.title,
+      direccion: m.address,
+      lat: m.lat,
+      lng: m.lng,
+      rating: m.rating,
+      tipos: [],
     };
 
-    service.nearbySearch(request, (results, status) => {
-      this.estaCargando = false;
-
-      if (status === google.maps.places.PlacesServiceStatus.OK && results) {
-
-        // Asignar icono dinámicamente
-        const iconUrl = this.currentSearchType === 'veterinary_care'
-          ? 'http://maps.google.com/mapfiles/ms/icons/red-dot.png' // Icono rojo para vets
-          : 'http://maps.google.com/mapfiles/ms/icons/green-dot.png'; // Icono verde para tiendas
-
-        this.marcadoresEnMapa = results.map(place => ({
-          position: place.geometry!.location!.toJSON(),
-          title: place.name || 'Lugar Cercano',
-          options: {
-            animation: google.maps.Animation.DROP,
-            icon: iconUrl // <-- Icono dinámico ARREGLADO
-          },
-          address: place.vicinity || place.formatted_address || 'Dirección no disponible',
-          rating: place.rating,
-          placeId: place.place_id ?? '' 
-        }));
-        console.log(`Se encontraron ${this.marcadoresEnMapa.length} lugares (${this.currentSearchType}).`);
-      } else {
-        console.error('Error al buscar lugares cercanos:', status);
-      }
-    });
-
+    await this.firestoreService.addVeterinariaFavorita(user.uid, vet);
+    this.presentToast('Veterinaria añadida a favoritos 🐾', 'success');
   }
+
   irAlChatIA() {
-  this.router.navigate(['/chat-ia']);
-}
-
-async guardarVeterinariaFavorita() {
-  if (!this.marcadorSeleccionado) return;
-
-  if (this.currentSearchType !== 'veterinary_care') {
-    this.presentToast(
-      'Solo puedes guardar veterinarias desde la búsqueda de veterinarias.',
-      'warning'
-    );
-    return;
+    this.router.navigate(['/chat-ia']);
   }
-
-  const user = await firstValueFrom(this.auth.authState);
-  if (!user) {
-    this.presentToast('Debes iniciar sesión para guardar favoritos.', 'warning');
-    return;
-  }
-
-  const m = this.marcadorSeleccionado;
-
-  const vet: VeterinariaFavoritaInput = {
-    placeId: m.placeId || '',
-    nombre: m.title,
-    direccion: m.address,
-    lat: m.position.lat,
-    lng: m.position.lng,
-    rating: m.rating,
-    tipos: [] // si más adelante quieres guardar types de Places
-  };
-
-  await this.firestoreService.addVeterinariaFavorita(user.uid, vet);
-  this.presentToast('Veterinaria añadida a favoritos 🐾', 'success');
-}
-
-
-imagenesCarruselInferior = [
-  { src: 'assets/img/9.jpg', titulo: 'Evento 1' },
-  { src: 'assets/img/12.jpg', titulo: 'Evento 2' },
-  { src: 'assets/img/11.jpg', titulo: 'Evento 3' },
-  { src: 'assets/img/10.jpg', titulo: 'Evento 4' }
-];
-
 }

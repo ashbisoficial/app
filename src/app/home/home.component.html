@@ -6,6 +6,7 @@
 
 <ion-content [fullscreen]="true" class="ion-padding">
 
+  <!-- CARRUSEL SUPERIOR -->
   <div class="carrusel-container">
     <swiper-container
       slides-per-view="1"
@@ -22,29 +23,30 @@
     </swiper-container>
   </div>
 
-    <div class="ion-text-center ion-margin-top chat-ia-button">
-      <ion-button expand="block" color="danger" shape="round" (click)="irAlChatIA()">
-        <ion-icon name="chatbubbles-outline" slot="start"></ion-icon>
-        Chat con IA
-      </ion-button>
-    </div>
+  <!-- BOTÓN CHAT IA -->
+  <div class="ion-text-center ion-margin-top chat-ia-button">
+    <ion-button expand="block" color="danger" shape="round" (click)="irAlChatIA()">
+      <ion-icon name="chatbubbles-outline" slot="start"></ion-icon>
+      Chat con Ashbis IA
+    </ion-button>
+  </div>
+
+  <!-- SECCIÓN MAPA -->
   <ion-card class="map-card-container ion-no-margin">
+    <h2 class="map-title ion-text-center">Lugares para Mascotas</h2>
 
-  <h2 class="map-title ion-text-center">Lugares para Mascotas</h2>
+    <!-- Mensaje cuando no hay resultados -->
+    <p *ngIf="!estaCargando && marcadoresEnMapa.length === 0"
+       class="ion-text-center ion-margin-top texto-mapa">
+      {{
+        userPositionMarker
+          ? 'No se encontraron lugares en 5 km.'
+          : 'Haz clic en un botón para buscar lugares cercanos.'
+      }}
+    </p>
 
-  <p
-    *ngIf="!estaCargando && marcadoresEnMapa.length === 0"
-    class="ion-text-center ion-margin-top text-gray-600 p-2"
-  >
-    {{
-      userPositionMarker
-        ? 'No se encontraron lugares en 5km a la redonda.'
-        : 'Haz clic en un botón para cargar tu ubicación y buscar lugares cercanos.'
-    }}
-  </p>
-
-  
-  <div class="button-row">
+    <!-- BOTONES BÚSQUEDA -->
+    <div class="button-row">
       <ion-button
         class="btn-big"
         (click)="findPlacesAction('veterinary_care')"
@@ -53,11 +55,7 @@
         shape="round"
         fill="solid"
       >
-        <ion-icon
-          [name]="estaCargando && currentSearchType === 'veterinary_care' ? 'hourglass-outline' : 'locate-outline'"
-          slot="start"
-          [ngClass]="{'spin-animation': estaCargando && currentSearchType === 'veterinary_care'}"
-        ></ion-icon>
+        <ion-icon name="locate-outline" slot="start"></ion-icon>
         Veterinaria
       </ion-button>
 
@@ -68,62 +66,26 @@
         shape="round"
         fill="outline"
       >
-        <ion-icon
-          [name]="estaCargando && currentSearchType === 'pet_store' ? 'hourglass-outline' : 'bag-outline'"
-          slot="start"
-          [ngClass]="{'spin-animation': estaCargando && currentSearchType === 'pet_store'}"
-        ></ion-icon>
+        <ion-icon name="bag-outline" slot="start"></ion-icon>
         Tienda
       </ion-button>
     </div>
+
+    <!-- SPINNER -->
+    <div *ngIf="estaCargando" class="spinner-container">
+      <ion-spinner name="dots" color="danger"></ion-spinner>
+      <p>Buscando lugares cercanos...</p>
+    </div>
+
+    <!-- MAPA LEAFLET -->
     <ion-card-content>
       <div class="map-container">
-        <google-map
-          height="500px"
-          width="100%"
-          [zoom]="mapOptions.zoom"
-          [center]="center"
-          [options]="mapOptions"
-        >
-          <map-marker
-            *ngIf="userPositionMarker"
-            [position]="userPositionMarker"
-            [options]="userMarkerOptions"
-          ></map-marker>
-
-          <map-marker
-            *ngFor="let marcador of marcadoresEnMapa"
-            [position]="marcador.position"
-            [options]="marcador.options"
-            [title]="marcador.title"
-            (mapClick)="openInfoWindow(marcadorRef, marcador)"
-            #marcadorRef="mapMarker"
-          ></map-marker>
-
-          <map-info-window>
-            <div *ngIf="marcadorSeleccionado" class="p-2">
-              <h2 class="font-bold text-lg mb-1">{{ marcadorSeleccionado.title }}</h2>
-              <p class="text-sm text-gray-700">
-                Dirección: {{ marcadorSeleccionado.address }}
-              </p>
-              <p *ngIf="marcadorSeleccionado.rating" class="text-xs text-yellow-600 mt-1 flex items-center">
-                Puntuación: <strong>{{ marcadorSeleccionado.rating }}</strong>
-                <ion-icon name="star"></ion-icon>
-              </p>
-                  <div class="ion-text-right ion-margin-top">
-                    <ion-button size="small" color="danger" shape="round" (click)="guardarVeterinariaFavorita()">
-                      <ion-icon name="heart-outline" slot="start"></ion-icon>
-                      Favorita
-                    </ion-button>
-                  </div>
-            </div>
-          </map-info-window>
-        </google-map>
+        <div id="leaflet-map"></div>
       </div>
     </ion-card-content>
   </ion-card>
 
-    <!-- CARRUSEL INFERIOR (SWIPER ELEMENT; mismo enfoque que el carrusel superior) -->
+  <!-- CARRUSEL INFERIOR -->
   <div class="carrusel-inferior-wrapper">
     <swiper-container
       slides-per-view="2.2"
@@ -131,7 +93,6 @@
       loop="true"
       autoplay-delay="3000"
       autoplay-disable-on-interaction="false"
-      pagination="false"
     >
       <swiper-slide *ngFor="let img of imagenesCarruselInferior">
         <div class="slide-content-inferior">
@@ -140,8 +101,5 @@
       </swiper-slide>
     </swiper-container>
   </div>
-
-
-      
 
 </ion-content>
